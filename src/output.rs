@@ -270,6 +270,33 @@ fn short(s: &str, width: usize) -> String {
     }
 }
 
+const MAX_DETAIL_CHARS: usize = 1000;
+
+/// Turns raw provider text into a displayable detail. Redaction runs before truncation,
+/// so a secret cut at the limit cannot leave a readable prefix.
+pub fn attach_detail(mut error: Error, secrets: &[String]) -> Error {
+    let Some(raw) = error.untrusted_detail.take() else {
+        return error;
+    };
+    let mut text = Value::String(raw.into());
+    redact(&mut text, secrets, false);
+    let cleaned: String = text
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut detail: String = cleaned.chars().take(MAX_DETAIL_CHARS).collect();
+    if cleaned.chars().count() > MAX_DETAIL_CHARS {
+        detail.push('…');
+    }
+    if !detail.is_empty() {
+        error.detail = Some(detail.into());
+    }
+    error
+}
+
 pub fn failure(error: &Error, json_mode: bool) {
     if json_mode {
         let _ = writeln!(
@@ -279,6 +306,9 @@ pub fn failure(error: &Error, json_mode: bool) {
         );
     } else {
         let _ = writeln!(io::stderr(), "{}: {}", error.code, error.message);
+        if let Some(detail) = &error.detail {
+            let _ = writeln!(io::stderr(), "Platform message: {detail}");
+        }
         if let Some(hint) = &error.hint {
             let _ = writeln!(io::stderr(), "Hint: {hint}");
         }
@@ -346,6 +376,25 @@ mod tests {
         for secret in ["abc", "def", "xyz", "123"] {
             assert!(!s.contains(secret));
         }
+    }
+    #[test]
+    fn provider_detail_is_redacted_bounded_and_single_line() {
+        let detail = |raw: &str, secrets: &[String]| {
+            let mut error = Error::new("API_ERROR", "failed");
+            error.untrusted_detail = Some(raw.into());
+            let error = attach_detail(error, secrets);
+            assert!(error.untrusted_detail.is_none());
+            error.detail
+        };
+        assert_eq!(
+            detail("bad\n\u{1b}[31msize  for TOKEN", &["TOKEN".into()]).as_deref(),
+            Some("bad [31msize for [REDACTED]")
+        );
+        let long = format!("{}TOKEN", "x".repeat(MAX_DETAIL_CHARS - 2));
+        let cut = detail(&long, &["TOKEN".into()]).unwrap();
+        assert!(!cut.contains("TO"));
+        assert_eq!(cut.chars().count(), MAX_DETAIL_CHARS + 1);
+        assert!(detail(" \n", &[]).is_none());
     }
     #[test]
     fn truncation_is_explicit() {

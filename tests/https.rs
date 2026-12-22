@@ -193,7 +193,7 @@ fn server_nested_failure_is_a_failed_process() {
     let root = tempfile::tempdir().unwrap();
     let (url, ca, thread) = server(
         &root,
-        r#"{"result":0,"response":{"result":2395,"error":"FAKE_SESSION_SENTINEL"}}"#,
+        r#"{"result":0,"response":{"result":2395,"error":"Disk too large for FAKE_SESSION_SENTINEL"}}"#,
     );
     let out = run(
         &root,
@@ -214,6 +214,7 @@ fn server_nested_failure_is_a_failed_process() {
     assert_eq!(out.status.code(), Some(1));
     let value: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(value["error"]["api_code"], 2395);
+    assert_eq!(value["error"]["detail"], "Disk too large for [REDACTED]");
     assert!(!String::from_utf8_lossy(&out.stdout).contains("FAKE_SESSION_SENTINEL"));
 }
 

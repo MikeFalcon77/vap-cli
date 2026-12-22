@@ -553,7 +553,7 @@ async fn execute(m: &ArgMatches, catalog: &Catalog, bootstrap: &Bootstrap) -> Re
         let mut data=event.data;
         output::redact(&mut data,&secrets,!request.path().starts_with("s3/"));
         emit(data,m,event.meta)
-    }).await?;
+    }).await.map_err(|error| output::attach_detail(error, &secrets))?;
     drop(progress);
     if let ExecutionResult::Response(response) = result {
         let mut data = registry::project(request.path(), invocation.spec, response);
