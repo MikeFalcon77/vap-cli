@@ -6,6 +6,12 @@ pub struct Error {
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub api_code: Option<i64>,
+    /// Provider explanation, safe to display: redacted, single-line and bounded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<Box<str>>,
+    /// Raw provider text. It may echo credentials or parameters, so it is never rendered.
+    #[serde(skip)]
+    pub untrusted_detail: Option<Box<str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
 }
@@ -18,6 +24,8 @@ impl Error {
             code,
             message: message.into(),
             api_code: None,
+            detail: None,
+            untrusted_detail: None,
             hint: None,
         }
     }

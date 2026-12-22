@@ -194,6 +194,7 @@ pub fn check_result(value: &Value) -> Result<()> {
                 format!("Platform operation failed (API result {code})"),
             );
             error.api_code = Some(code);
+            error.untrusted_detail = provider_text(current);
             error.hint = Some(
                 if code == 8400 {
                     "Specify --project with the engineProjectId from vap projects list"
@@ -221,6 +222,19 @@ pub fn check_result(value: &Value) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Collects the provider's explanation verbatim; callers must redact it before display.
+fn provider_text(response: &Value) -> Option<Box<str>> {
+    let violations = response.get("violations").and_then(Value::as_array);
+    let parts: Vec<&str> = ["error", "message"]
+        .iter()
+        .filter_map(|key| response.get(*key))
+        .chain(violations.into_iter().flatten())
+        .filter_map(Value::as_str)
+        .filter(|text| !text.trim().is_empty())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("; ").into())
 }
 
 pub fn payload(mut value: Value) -> Value {
@@ -467,6 +481,17 @@ mod tests {
         let e=check_result(&json!({"result":0,"response":{"result":0,"response":{"result":2395,"error":"echoed secret"}}})).unwrap_err();
         assert_eq!(e.api_code, Some(2395));
         assert!(!e.message.contains("echoed"));
+        assert_eq!(e.untrusted_detail.as_deref(), Some("echoed secret"));
+        assert!(e.detail.is_none());
+        assert!(!serde_json::to_string(&e).unwrap().contains("echoed"));
+    }
+    #[test]
+    fn provider_text_includes_violations() {
+        let e = check_result(&json!({"result":99,"error":"bad","violations":["size", " ", 1]}))
+            .unwrap_err();
+        assert_eq!(e.untrusted_detail.as_deref(), Some("bad; size"));
+        let e = check_result(&json!({"result":99})).unwrap_err();
+        assert!(e.untrusted_detail.is_none());
     }
     #[test]
     fn does_not_interpret_arbitrary_user_data() {

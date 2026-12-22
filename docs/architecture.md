@@ -25,6 +25,8 @@ Method-wide defaults use the full API path. Environment ReadLog's default count 
 
 `session` is reserved for authentication injection. A business parameter named `token` is a separate sensitive input: file/stdin only, redacted on display. For catalogued methods, a required/optional/absent `session` parameter selects required/optional/no session authentication. Unknown raw methods retain required authentication. Missing optional credentials are allowed when no source is configured; errors in configured sources are reported.
 
+Provider error text is untrusted because it may echo credentials or parameters. The transport keeps it in `untrusted_detail`, which is never rendered. Command execution publishes it as `error.detail` (`Platform message:` in text output) only after `output::attach_detail` redacts known secrets, strips control characters and bounds its length. Login failures do not publish it.
+
 Only audited retrieval paths receive `ReadOnly`. Other known lifecycle changes are `Modifying`; remaining paths are `Unaudited`. Both latter categories require confirmation and receive no automatic retries. Add new read privileges only after verifying the operation, together with a CLI-to-wire regression.
 
 ## Behavioral tests
